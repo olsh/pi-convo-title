@@ -5,6 +5,12 @@ three completed user turns, pi-convo-title asks a separate model to summarize
 the active conversation branch. It runs in the background and never changes
 your chat model.
 
+In interactive Pi, the session name appears on the right side of the input box’s
+top border, alongside Pi’s native **Working** indicator. The label updates when
+the session is named or renamed and gives way to Pi’s indicators in narrow
+terminals. If another extension replaces the editor, the title may not appear
+in the border; title generation still works.
+
 ## Install
 
 Requires Pi **1.8.x** and Node.js **22.19+**. Install directly from GitHub, or try

@@ -6,6 +6,7 @@ import { completedUserTurns, conversationExcerpt } from "./excerpt.ts";
 import { failures, generateTitle, type Failure } from "./generate.ts";
 import { entryType, inspectHistory, type HistoryEntry } from "./history.ts";
 import { showSettings } from "./settings-ui.ts";
+import { installTitleEditor } from "./title-editor.ts";
 
 interface Job {
   controller: AbortController;
@@ -49,6 +50,7 @@ export function registerConvoTitle(pi: ExtensionAPI, store: SettingsStore): void
       file: ctx.sessionManager.getSessionFile(),
     };
     active = session;
+    installTitleEditor(ctx);
     try {
       session.settings = await store.load();
     } catch {
