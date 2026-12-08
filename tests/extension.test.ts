@@ -218,19 +218,17 @@ test("the title uses only spare border space, leaving native working and scroll 
   const medium = topBorder(editor, 27);
   assert.equal(visibleWidth(medium), 27);
   assert.match(medium, /^── ⠋ Working ─+ 日本語… ──$/);
-  const raw = editor.render(64)[0] ?? "";
-  assert.ok(!raw.includes("\x1b[31m") && !raw.includes("\x07"));
 
   editor.setText("draft\n".repeat(16));
-  const wide = topBorder(editor, 80);
+  const raw = editor.render(80)[0] ?? "";
+  assert.ok(!raw.includes("\x1b[31m") && !raw.includes("\x07"));
+  const wide = stripTerminalSequences(raw);
   assert.equal(visibleWidth(wide), 80);
   assert.match(wide, /^── ⠋ Working ─+ ↑ 10 more ─+ 日本語🙂 title.* ──$/);
 });
 
-test("the title editor does not override an existing custom editor or install in RPC mode", async () => {
+test("the title editor does not override an existing custom editor", async () => {
   const h = harness();
-  await h.start({ ...h.ctx, mode: "rpc" });
-  assert.equal(h.ctx.ui.getEditorComponent(), undefined);
   const otherEditor = () => assert.fail("The extension should not instantiate another editor");
   h.ctx.ui.setEditorComponent(otherEditor);
   await h.start();
@@ -403,6 +401,7 @@ test("RPC sessions and disabled or malformed settings never trigger automatic re
   const h = harness();
   const rpc = { ...h.ctx, mode: "rpc" };
   await h.start(rpc);
+  assert.equal(h.ctx.ui.getEditorComponent(), undefined);
   for (const s of ["one", "two", "three"]) turn(h.manager, s);
   await h.emit("agent_settled", { aborted: false }, rpc);
   await h.cmd("refresh", rpc);
