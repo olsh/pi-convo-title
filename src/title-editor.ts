@@ -36,9 +36,10 @@ class TitleEditor extends CustomEditor {
 export function installTitleEditor(ctx: ExtensionContext): void {
   // Never replace an editor another extension has already installed.
   if (ctx.ui.getEditorComponent()) return;
-  ctx.ui.setEditorComponent((tui, theme, keybindings) => {
+  const factory: NonNullable<ReturnType<ExtensionContext["ui"]["getEditorComponent"]>> = (tui, theme, keybindings) => {
     const editor = new TitleEditor(tui, theme, keybindings, ctx);
-    hideFooterTitle(tui, ctx);
+    hideFooterTitle(tui, ctx, () => ctx.ui.getEditorComponent() === factory);
     return editor;
-  });
+  };
+  ctx.ui.setEditorComponent(factory);
 }

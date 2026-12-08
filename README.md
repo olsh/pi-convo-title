@@ -11,8 +11,8 @@ top border, alongside Pi’s native **Working** indicator. The label updates whe
 the session is named or renamed and gives way to Pi’s indicators in narrow
 terminals. When the title editor is installed, Pi's built-in footer keeps the
 working directory, Git branch, and stats without repeating the session name.
-If another extension replaces the editor, the title may not appear in the
-border; title generation still works.
+If another extension replaces the editor, the built-in footer shows the title
+again. Title generation still works.
 
 ## Install
 

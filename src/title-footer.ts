@@ -10,7 +10,7 @@ function displayCwd(cwd: string, home: string | undefined): string {
   return `~${sep}${fromHome}`;
 }
 
-export function hideFooterTitle(tui: TUI, ctx: ExtensionContext): void {
+export function hideFooterTitle(tui: TUI, ctx: ExtensionContext, titleEditorActive: () => boolean): void {
   // Pi 1.8 mounts the native footer in a top-level container in both TUI modes.
   // If it's not mounted (e.g. another extension owns the footer), leave it alone.
   for (const child of tui.children) {
@@ -24,6 +24,7 @@ export function hideFooterTitle(tui: TUI, ctx: ExtensionContext): void {
       render(width) {
         // Keep Pi's model, usage, and extension status lines exactly as rendered.
         const lines = footer.render(width);
+        if (!titleEditorActive()) return lines;
         const cwd = displayCwd(ctx.sessionManager.getCwd(), process.env.HOME || process.env.USERPROFILE);
         const branch = data.getGitBranch();
         const path = branch ? `${cwd} (${branch})` : cwd;

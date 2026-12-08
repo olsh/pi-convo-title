@@ -321,6 +321,10 @@ test("the native footer keeps the path, branch, and stats without repeating the 
     assert.equal(plain(lines[0]), path);
     assert.deepEqual(lines.slice(1), nativeLines.slice(1));
     assert.equal(plain(footer.render(28)[0]), narrowPath);
+
+    h.ctx.ui.setEditorComponent((tui, theme, keys) => new CustomEditor(tui, theme, keys));
+    assert.doesNotMatch(topBorder(createEditor(h.ctx.ui, tui)), /Conversation name/);
+    assert.deepEqual(footer.render(180), nativeLines);
   }
 });
 
