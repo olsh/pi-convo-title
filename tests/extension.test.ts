@@ -570,6 +570,11 @@ test("rejected title details are shown on demand without writing the reply to th
       quoted: '"' + "x".repeat(81) + '"',
     },
     {
+      response: reply("x".repeat(2_047) + "😀" + "y".repeat(2_000)),
+      reason: "Title is 4048 characters; maximum is 80.",
+      quoted: '"' + "x".repeat(2_047) + '" [truncated]',
+    },
+    {
       response: reply("", { content: [{ type: "thinking", thinking: "NOT TITLE TEXT" }] }),
       reason: "No non-whitespace text was returned.",
       quoted: '""',

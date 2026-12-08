@@ -47,12 +47,16 @@ export interface RejectedTitle {
 type Result = { title: string; actual: ModelRef } | { failure: Failure; rejection?: RejectedTitle };
 
 const unsafeTitleCharacters = /[\p{Cc}\p{Bidi_Control}\u2028\u2029]/u;
+const maxDiagnosticTextLength = 2_048;
 
 function quoteForDisplay(value: string): string {
+  let end = Math.min(value.length, maxDiagnosticTextLength);
+  if (end < value.length && (value.codePointAt(end - 1) ?? 0) > 0xffff) end--;
   // JSON escapes newlines and ASCII control characters; escape the remaining
   // terminal controls and bidi formatting characters before rendering.
-  return JSON.stringify(value).replace(new RegExp(unsafeTitleCharacters, "gu"),
+  const quoted = JSON.stringify(value.slice(0, end)).replace(new RegExp(unsafeTitleCharacters, "gu"),
     (char) => "\\u" + char.charCodeAt(0).toString(16).padStart(4, "0"));
+  return end < value.length ? quoted + " [truncated]" : quoted;
 }
 
 export async function generateTitle(

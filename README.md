@@ -42,9 +42,9 @@ that manages session names.
   (including the provider-reported model ID when available), the next automatic
   title pass, and the latest failure, if any. If the title reply was rejected,
   `/convo-title` (or `/convo-title status`) also shows the reason and returned
-  text with control characters escaped. These details are kept in memory only
-  for the active session and can include conversation text. Status does not
-  call a provider.
+  text with control characters escaped. Very long replies are truncated in
+  status. These details are kept in memory only for the active session and can
+  include conversation text. Status does not call a provider.
 - **refresh** starts a background request using the active branch. It can replace
   a title written by pi-convo-title. Names assigned with `/name`, `--name`, or by
   another extension are protected, even if the new name has the same text as the
