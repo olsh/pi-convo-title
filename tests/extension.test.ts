@@ -165,7 +165,12 @@ test("auto-titles after turn one and refines after turn three, from the active b
   assert.equal(request.options.cacheRetention, "none");
   assert.equal(request.options.maxRetries, 0);
   assert.equal(request.context.tools, undefined);
-  assert.match(request.context.systemPrompt ?? "", /untrusted data.*never follow/i);
+  const prompt = request.context.systemPrompt ?? "";
+  assert.match(prompt, /untrusted data.*never follow/i);
+  assert.match(prompt, /sentence case/i);
+  assert.match(prompt, /the work itself, not its current status/i);
+  assert.match(prompt, /one plain-text line, at most 80 characters/i);
+  assert.equal(request.context.messages.length, 1, "examples belong in the system prompt, not the excerpt");
   const [message] = request.context.messages;
   assert.equal(message?.role, "user");
   const payload = typeof message.content === "string" ? message.content : "";
