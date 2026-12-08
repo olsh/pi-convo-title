@@ -99,10 +99,12 @@ The excerpt is capped at 18 messages, 1,400 UTF-16 code units per message, and
 8,000 UTF-16 code units total after JSON encoding. The request asks for one
 plain-language title in sentence case and in the conversation's language. The
 title names the task or question, not its current status, and keeps useful
-search terms such as a ticket ID. The model is told to treat the excerpt as
-data, not instructions. The configured provider receives that excerpt, so
-its data policies apply. Pi stores the resulting name and minimal attempt/model
-metadata in the session, not a second copy of the excerpt.
+search terms such as a ticket ID. The model is asked to stay within 80
+characters. Valid one-line replies up to 85 characters are saved as-is; longer
+ones are shortened with an ellipsis. The model is told to treat the excerpt
+as data, not instructions. The configured provider receives that excerpt,
+so its data policies apply. Pi stores the resulting name and minimal
+attempt/model metadata in the session, not a second copy of the excerpt.
 
 ## Development
 

@@ -554,6 +554,26 @@ test("a provider or auth failure leaves the name unchanged and reports only safe
   assert.doesNotMatch(JSON.stringify(h.manager.getEntries()), /DO NOT LOG/);
 });
 
+test("accepts titles up to 85 characters and shortens longer one-line replies", async () => {
+  const h = harness();
+  await h.start();
+  turn(h.manager, "Build an overlay");
+  const example = "Building Pi Pulse: a WPF overlay for Pi session status with GitHub CI and releases";
+  const cases = [
+    [example, example],
+    ["x".repeat(85), "x".repeat(85)],
+    ["x".repeat(86), "x".repeat(84) + "…"],
+    ["x".repeat(83) + "👩‍💻", "x".repeat(83) + "…"],
+  ] as const;
+  for (const [response, expected] of cases) {
+    h.useCompletion(async () => reply(response));
+    await h.refresh();
+    assert.equal(h.names.at(-1), expected);
+    assert.equal(h.manager.getSessionName(), expected);
+  }
+  assert.match(await h.status(), /Last failure: none/);
+});
+
 test("rejected title details are shown on demand without writing the reply to the session", async () => {
   const h = harness();
   await h.start();
@@ -570,13 +590,13 @@ test("rejected title details are shown on demand without writing the reply to th
       quoted: '"\\u001b]0;Title\\u0007\\u009b\\u202e"',
     },
     {
-      response: reply("x".repeat(81)),
-      reason: "Title is 81 characters; maximum is 80.",
-      quoted: '"' + "x".repeat(81) + '"',
+      response: reply("x".repeat(86) + "\u202eSuffix"),
+      reason: "Title contains a control character.",
+      quoted: '"' + "x".repeat(86) + '\\u202eSuffix"',
     },
     {
-      response: reply("x".repeat(2_047) + "😀" + "y".repeat(2_000)),
-      reason: "Title is 4048 characters; maximum is 80.",
+      response: reply("x".repeat(2_047) + "😀" + "y".repeat(2_000) + "\nSecond line"),
+      reason: "Title contains a line break.",
       quoted: '"' + "x".repeat(2_047) + '" [truncated]',
     },
     {
