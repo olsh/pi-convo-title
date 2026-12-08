@@ -29,8 +29,10 @@ function nextAutomatic(history: ReturnType<typeof inspectHistory>, threshold: nu
   : { stage: AutomaticStage; after: number } | undefined {
   if (threshold === 0 || history.refinementAttempted || history.nameSource === "protected") return;
   // When catching up at or past the threshold, one request is enough.
-  if (threshold > 1 && turns >= threshold) return { stage: "refinement", after: threshold };
-  if (!history.initialAttempted && history.nameSource === "unset") return { stage: "initial", after: 1 };
+  const refinementDue = threshold > 1 && turns >= threshold;
+  if (!refinementDue && !history.initialAttempted && history.nameSource === "unset") {
+    return { stage: "initial", after: 1 };
+  }
   if (threshold > 1) return { stage: "refinement", after: threshold };
 }
 
@@ -77,12 +79,9 @@ export function registerConvoTitle(pi: ExtensionAPI, store: SettingsStore): void
   });
 
   pi.on("session_tree", (_event, ctx) => {
-    if (!active || !current(ctx, active)) return;
-    const hadPending = active.pending || active.recheckAutomatic;
+    if (!active || !current(ctx, active) || (!active.pending && !active.recheckAutomatic)) return;
     stopPending(active);
-    if (hadPending) {
-      ctx.ui.notify("pi-convo-title: Discarded the title request because the active branch changed.", "info");
-    }
+    ctx.ui.notify("pi-convo-title: Discarded the title request because the active branch changed.", "info");
   });
 
   function start(ctx: ExtensionContext, session: Session, manual: boolean) {
