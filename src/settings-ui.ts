@@ -107,8 +107,8 @@ export function showSettings(ctx: ExtensionCommandContext, settings: Settings): 
         submenu: (_value, choose) => pickModel(choose),
       },
       {
-        id: "turns", label: "Automatic title after (turns)", currentValue: String(draft.autoAfterTurns),
-        description: "Set to 0 to disable automatic titles. Refresh remains available.",
+        id: "turns", label: "Refine title after (turns)", currentValue: String(draft.autoAfterTurns),
+        description: "Titles start at turn 1. Set to 1 to skip refinement, or 0 to disable automation.",
         submenu: (_value, choose) => threshold(choose),
       },
     ], 2, listTheme, () => {}, () => done(draft));

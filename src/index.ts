@@ -4,13 +4,14 @@ import { getAgentDir, type ExtensionAPI, type ExtensionContext } from "@earendil
 import { defaults, fileSettings, modelLabel, type ModelRef, type Settings, type SettingsStore } from "./config.ts";
 import { completedUserTurns, conversationExcerpt } from "./excerpt.ts";
 import { failures, generateTitle, type Failure } from "./generate.ts";
-import { entryType, inspectHistory, type HistoryEntry } from "./history.ts";
+import { entryType, inspectHistory, type AutomaticStage, type HistoryEntry } from "./history.ts";
 import { showSettings } from "./settings-ui.ts";
 import { installTitleEditor } from "./title-editor.ts";
 
 interface Job {
   controller: AbortController;
   configured: ModelRef;
+  recheckAutomatic?: boolean;
 }
 
 interface Session {
@@ -23,6 +24,15 @@ interface Session {
 
 const configPath = () => join(getAgentDir(), "pi-convo-title.json");
 const interactive = (ctx: ExtensionContext) => ctx.mode === "tui" && ctx.hasUI;
+
+function nextAutomatic(history: ReturnType<typeof inspectHistory>, threshold: number, turns: number)
+  : { stage: AutomaticStage; after: number } | undefined {
+  if (threshold === 0 || history.refinementAttempted || history.nameSource === "protected") return;
+  // When catching up at or past the threshold, one request is enough.
+  if (threshold > 1 && turns >= threshold) return { stage: "refinement", after: threshold };
+  if (!history.initialAttempted && history.nameSource === "unset") return { stage: "initial", after: 1 };
+  if (threshold > 1) return { stage: "refinement", after: threshold };
+}
 
 export function registerConvoTitle(pi: ExtensionAPI, store: SettingsStore): void {
   let active: Session | undefined;
@@ -87,9 +97,15 @@ export function registerConvoTitle(pi: ExtensionAPI, store: SettingsStore): void
       tell("The session name was set outside this extension; it won't be replaced.");
       return;
     }
-    if (!manual && (!settings.autoAfterTurns || history.attempted || history.nameSource !== "unset"
-      || completedUserTurns(manager.getBranch()) < settings.autoAfterTurns)) return;
+    let stage: AutomaticStage | undefined;
+    if (!manual) {
+      const turns = completedUserTurns(manager.getBranch());
+      const next = nextAutomatic(history, settings.autoAfterTurns, turns);
+      if (!next || turns < next.after) return;
+      stage = next.stage;
+    }
     if (session.pending) {
+      if (stage) session.pending.recheckAutomatic = true;
       tell("A title request is already in progress.");
       return;
     }
@@ -130,7 +146,7 @@ export function registerConvoTitle(pi: ExtensionAPI, store: SettingsStore): void
           tell("No eligible conversation text on the active branch.");
           return;
         }
-        if (!manual) record({ kind: "attempt", sessionId: session.id });
+        if (stage) record({ kind: "attempt", sessionId: session.id, stage });
         tell("Requesting a title from " + modelLabel(job.configured) + "…");
         const result = await generateTitle(ctx.modelRegistry, job.configured, excerpt, job.controller.signal);
         if (!unchanged()) return;
@@ -161,7 +177,11 @@ export function registerConvoTitle(pi: ExtensionAPI, store: SettingsStore): void
           }
         }
       } finally {
-        if (session.pending === job) session.pending = undefined;
+        if (session.pending === job) {
+          session.pending = undefined;
+          // A reply can reach the refinement threshold while the first title is in flight.
+          if (job.recheckAutomatic && current(ctx, session) && ctx.isIdle()) start(ctx, session, false);
+        }
       }
     })();
   }
@@ -183,10 +203,12 @@ export function registerConvoTitle(pi: ExtensionAPI, store: SettingsStore): void
           const history = inspectHistory(manager.getEntries(), session.id);
           const turns = completedUserTurns(manager.getBranch());
           const settings = session.settings;
+          const next = settings && nextAutomatic(history, settings.autoAfterTurns, turns);
           const automatic = !settings || settings.autoAfterTurns === 0 ? "disabled"
-            : history.attempted ? "attempted"
-            : history.nameSource !== "unset" ? "skipped (session already has a name)"
-            : turns + "/" + settings.autoAfterTurns + " completed user turns";
+            : history.nameSource === "protected" ? "skipped (session name is protected)"
+            : next ? (next.stage === "initial" ? "initial title" : "refinement")
+              + ` (${turns}/${next.after} completed user turns)`
+            : "no further requests scheduled";
           const failed = history.lastFailure;
           ctx.ui.notify([
             "pi-convo-title",

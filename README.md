@@ -1,8 +1,9 @@
 # pi-convo-title
 
-Give interactive [Pi](https://pi.dev/) sessions a short, searchable name. After
-three completed user turns, pi-convo-title asks a separate model to summarize
-the active conversation branch. It runs in the background and never changes
+Give interactive [Pi](https://pi.dev/) sessions a short, searchable name.
+After the first completed user turn, pi-convo-title asks a separate model to
+title the active conversation branch. By default, it refines the title after
+the third completed turn. Both requests run in the background without changing
 your chat model.
 
 In interactive Pi, the session name appears on the right side of the input box’s
@@ -36,22 +37,27 @@ that manages session names.
 ```
 
 - **status** shows your configured model, the model that produced the last title
-  (including the provider-reported model ID when available), and the latest failure,
-  if any. It does not call a provider.
+  (including the provider-reported model ID when available), the next automatic
+  title pass, and the latest failure, if any. It does not call a provider.
 - **refresh** starts a background request using the active branch. It can replace
   a title written by pi-convo-title. Names assigned with `/name`, `--name`, or by
   another extension are protected, even if the new name has the same text as the
   generated one.
 - **settings** opens a Pi-style panel. Select **Title model**, start typing to
-  filter by provider or model ID, and press Enter to select. Set **Automatic
-  title after (turns)** to `0` to disable automatic requests without disabling
-  refresh. Escape returns from a submenu; Escape from the panel saves changes.
+  filter by provider or model ID, and press Enter to select. **Refine title after
+  (turns)** defaults to `3`. Set it to `1` for an initial title without refinement,
+  or `0` to disable both automatic requests without disabling refresh. Escape
+  returns from a submenu; Escape from the panel saves changes.
 
-The defaults are `openai-codex/gpt-6-luna` and three completed user turns. A turn
-counts when a user message is followed by a completed assistant reply; tool
-steps and failed or aborted responses don't count as replies. The extension
-makes at most one automatic request per session, even if it fails. Use
-`/convo-title refresh` to retry. Print, JSON, and RPC modes don't generate titles.
+The default model is `openai-codex/gpt-6-luna`. A turn counts when a user
+message is followed by a completed assistant reply; tool steps and failed or
+aborted responses don't count as replies. Each automatic pass is attempted at
+most once per session. If the first request fails, the refinement can still
+supply a title. If the session is already at the refinement threshold when
+first eligible, the extension makes just the refinement request. It can update
+an extension-generated title, but never a name set outside the extension. Use
+`/convo-title refresh` to retry a failed request. Print, JSON, and RPC modes don't
+generate titles.
 
 The extension uses the exact title model from Pi's registry and Pi's existing
 provider authentication (for example, use Pi's `/login` for OpenAI Codex).
