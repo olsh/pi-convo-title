@@ -83,14 +83,14 @@ function quoteForDisplay(value: string): string {
   return end < value.length ? quoted + " [truncated]" : quoted;
 }
 
-function shortenTitle(title: string): string {
+function shortenTitle(title: string): string | undefined {
   if ([...title].length <= maxSavedTitleLength) return title;
 
   // Reserve one code point for the ellipsis without splitting a grapheme.
   let remaining = maxSavedTitleLength - 1;
   for (const { index, segment } of titleGraphemes.segment(title)) {
     remaining -= [...segment].length;
-    if (remaining < 0) return title.slice(0, index).trimEnd() + "…";
+    if (remaining < 0) return index === 0 ? undefined : title.slice(0, index).trimEnd() + "…";
   }
   return title;
 }
@@ -145,7 +145,9 @@ export async function generateTitle(
     if (title.search(unsafeTitleCharacters) !== -1) return reject("Title contains a control character.");
     const actual = { provider: response.provider, modelId: response.responseModel ?? response.model };
     if (!isModelRef(actual)) return reject("The response model or provider ID is invalid.");
-    return { title: shortenTitle(title), actual };
+    const shortened = shortenTitle(title);
+    if (!shortened) return reject("Title cannot be shortened without splitting its first character.");
+    return { title: shortened, actual };
   } catch (error) {
     return { failure: timeout.aborted ? "timeout" : classifyError(error) };
   } finally {

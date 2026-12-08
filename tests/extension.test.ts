@@ -574,6 +574,18 @@ test("accepts titles up to 85 characters and shortens longer one-line replies", 
   assert.match(await h.status(), /Last failure: none/);
 });
 
+test("keeps an existing title if no complete grapheme fits when shortening", async () => {
+  const h = harness();
+  await h.start();
+  turn(h.manager, "Build an overlay");
+  await h.refresh();
+  h.useCompletion(async () => reply("a" + "\u0301".repeat(84) + "b"));
+  await h.refresh();
+  assert.deepEqual(h.names, ["Fixture title"]);
+  assert.equal(h.manager.getSessionName(), "Fixture title");
+  assert.match(await h.status(), /Title cannot be shortened without splitting its first character/);
+});
+
 test("rejected title details are shown on demand without writing the reply to the session", async () => {
   const h = harness();
   await h.start();
