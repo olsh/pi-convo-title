@@ -29,6 +29,7 @@ assert.deepEqual(paths, [
   "package/src/index.ts",
   "package/src/settings-ui.ts",
   "package/src/title-editor.ts",
+  "package/src/title-footer.ts",
 ].sort(), "Unexpected npm tarball contents");
 const manifest = JSON.parse(tar("-xOf", archive, "package/package.json"));
 assert.deepEqual(manifest.pi?.extensions, ["./src/index.ts"]);

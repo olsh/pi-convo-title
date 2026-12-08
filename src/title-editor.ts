@@ -3,6 +3,7 @@ import {
   replaceControlCharacters, sliceByColumn, stripTerminalSequences, truncateToWidth, visibleWidth,
   type EditorTheme, type TUI,
 } from "@earendil-works/pi-tui";
+import { hideFooterTitle } from "./title-footer.ts";
 
 class TitleEditor extends CustomEditor {
   private readonly ctx: ExtensionContext;
@@ -35,5 +36,9 @@ class TitleEditor extends CustomEditor {
 export function installTitleEditor(ctx: ExtensionContext): void {
   // Never replace an editor another extension has already installed.
   if (ctx.ui.getEditorComponent()) return;
-  ctx.ui.setEditorComponent((tui, theme, keybindings) => new TitleEditor(tui, theme, keybindings, ctx));
+  ctx.ui.setEditorComponent((tui, theme, keybindings) => {
+    const editor = new TitleEditor(tui, theme, keybindings, ctx);
+    hideFooterTitle(tui, ctx);
+    return editor;
+  });
 }

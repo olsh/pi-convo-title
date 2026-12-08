@@ -2,8 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate as tick } from "node:timers/promises";
 import type { Api, AssistantMessage, Context, Model, ModelsSimpleStreamOptions } from "@earendil-works/pi-ai";
-import { CustomEditor, getSelectListTheme, SessionManager, type ExtensionAPI, type ExtensionUIContext, type KeybindingsManager } from "@earendil-works/pi-coding-agent";
-import { ProcessTerminal, stripTerminalSequences, truncateToWidth, TuiMainScreen, visibleWidth } from "@earendil-works/pi-tui";
+import {
+  CustomEditor, FooterComponent, getSelectListTheme, initTheme, SessionManager,
+  type AgentSession, type ExtensionAPI, type ExtensionUIContext, type KeybindingsManager,
+} from "@earendil-works/pi-coding-agent";
+import { Container, ProcessTerminal, stripTerminalSequences, truncateToWidth, TuiAltScreen, TuiMainScreen, visibleWidth, type TUI } from "@earendil-works/pi-tui";
 import { defaults, type SettingsStore } from "../src/config.ts";
 import { completedUserTurns, conversationExcerpt, maxExcerptLength } from "../src/excerpt.ts";
 import { entryType } from "../src/history.ts";
@@ -66,7 +69,9 @@ function harness(manager = SessionManager.inMemory()) {
     save: (value) => settingsBox.store.save(value),
   });
   type EditorFactory = Parameters<ExtensionUIContext["setEditorComponent"]>[0];
+  type FooterFactory = Parameters<ExtensionUIContext["setFooter"]>[0];
   let editorFactory: EditorFactory;
+  let footerFactory: FooterFactory;
   const context = (sessionManager: SessionManager) => ({
     mode: "tui",
     hasUI: true,
@@ -76,6 +81,8 @@ function harness(manager = SessionManager.inMemory()) {
       notify: (message: string) => notices.push(message),
       getEditorComponent: () => editorFactory,
       setEditorComponent: (factory: EditorFactory) => { editorFactory = factory; },
+      getFooterFactory: () => footerFactory,
+      setFooter: (factory: FooterFactory) => { footerFactory = factory; },
       theme: { fg: (_color: string, value: string) => `\x1b[90m${value}\x1b[39m` },
     },
     model: chatModel,
@@ -238,11 +245,14 @@ test("a legacy automatic attempt is treated as the final pass", async () => {
   assert.match(await h.status(), /Automatic: no further requests scheduled/);
 });
 
-function createEditor(ui: ReturnType<typeof harness>["ctx"]["ui"]) {
+class TestTerminal extends ProcessTerminal {
+  override get rows() { return 24; }
+}
+
+function createEditor(ui: ReturnType<typeof harness>["ctx"]["ui"], tui: TUI = new TuiMainScreen(new TestTerminal())) {
   const factory = ui.getEditorComponent();
   assert.ok(factory);
-  const terminal = new class extends ProcessTerminal { override get rows() { return 24; } }();
-  const editor = factory(new TuiMainScreen(terminal), {
+  const editor = factory(tui, {
     borderColor: (value) => `\x1b[34m${value}\x1b[39m`,
     selectList: getSelectListTheme(),
   }, { matches: () => false } as unknown as KeybindingsManager);
@@ -272,6 +282,60 @@ test("the editor border follows generated and manual session names and shows res
   const resumedCtx = h.context(resumed);
   await h.start(resumedCtx);
   assert.match(topBorder(createEditor(resumedCtx.ui)), /^─+ Resumed title ──$/);
+});
+
+test("the native footer keeps the path, branch, and stats without repeating the editor title", async () => {
+  initTheme(undefined);
+  for (const Screen of [TuiMainScreen, TuiAltScreen]) {
+    const h = harness(SessionManager.inMemory(process.cwd()));
+    await h.start();
+    const data = {
+      getGitBranch: () => "master",
+      getAvailableProviderCount: () => 1,
+      getExtensionStatuses: () => new Map([["other-extension", "Status text"]]),
+      onBranchChange: () => () => {},
+    };
+    const native = new FooterComponent({
+      sessionManager: h.manager,
+      state: {},
+      getContextUsage: () => undefined,
+    } as unknown as AgentSession, data);
+    const container = new Container();
+    container.addChild(native);
+    const tui = new Screen(new TestTerminal());
+    tui.addChild(container);
+    const editor = createEditor(h.ctx.ui, tui);
+    const factory = h.ctx.ui.getFooterFactory();
+    assert.ok(factory);
+    const footer = factory(tui, h.ctx.ui.theme as Parameters<typeof factory>[1], data);
+
+    const plain = (line: string | undefined) => stripTerminalSequences(line ?? "");
+    const path = plain(native.render(180)[0]);
+    assert.match(path, / \(master\)$/);
+    const narrowPath = plain(native.render(28)[0]);
+    h.manager.appendSessionInfo("Conversation name");
+    const nativeLines = native.render(180);
+    assert.equal(plain(nativeLines[0]), `${path} • Conversation name`);
+    assert.match(topBorder(editor), /Conversation name/);
+    const lines = footer.render(180);
+    assert.equal(plain(lines[0]), path);
+    assert.deepEqual(lines.slice(1), nativeLines.slice(1));
+    assert.equal(plain(footer.render(28)[0]), narrowPath);
+  }
+});
+
+test("the title editor does not replace a custom footer", async () => {
+  const h = harness();
+  await h.start();
+  const custom = { invalidate() {}, render: () => ["Custom footer"] };
+  const container = new Container();
+  container.addChild(custom);
+  const tui = new TuiMainScreen(new TestTerminal());
+  tui.addChild(container);
+  const existing = () => custom;
+  h.ctx.ui.setFooter(existing);
+  createEditor(h.ctx.ui, tui);
+  assert.equal(h.ctx.ui.getFooterFactory(), existing);
 });
 
 test("the title uses only spare border space, leaving native working and scroll markers intact", async () => {
