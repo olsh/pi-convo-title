@@ -72,6 +72,8 @@ function harness(manager = SessionManager.inMemory()) {
   type FooterFactory = Parameters<ExtensionUIContext["setFooter"]>[0];
   let editorFactory: EditorFactory;
   let footerFactory: FooterFactory;
+  let uiTui: TUI = new TuiMainScreen(new TestTerminal());
+  const theme = { fg: (_color: string, value: string) => `\x1b[90m${value}\x1b[39m` };
   const context = (sessionManager: SessionManager) => ({
     mode: "tui",
     hasUI: true,
@@ -81,9 +83,12 @@ function harness(manager = SessionManager.inMemory()) {
       notify: (message: string) => notices.push(message),
       getEditorComponent: () => editorFactory,
       setEditorComponent: (factory: EditorFactory) => { editorFactory = factory; },
+      setWidget: (_key: string, factory: Parameters<ExtensionUIContext["setWidget"]>[1]) => {
+        factory?.(uiTui, theme as Parameters<NonNullable<FooterFactory>>[1]);
+      },
       getFooterFactory: () => footerFactory,
       setFooter: (factory: FooterFactory) => { footerFactory = factory; },
-      theme: { fg: (_color: string, value: string) => `\x1b[90m${value}\x1b[39m` },
+      theme,
     },
     model: chatModel,
     modelRegistry: {
@@ -104,6 +109,7 @@ function harness(manager = SessionManager.inMemory()) {
     manager, ctx, context, names, lookups, notices, requests, settingsBox, emit,
     cmd: (args: string, session = ctx) => command(args, session),
     useManager: (session: SessionManager) => { activeManager = session; },
+    mountUI: (tui: TUI) => { uiTui = tui; },
     useModel: (model: Model<Api> | undefined) => { registered = model; },
     useCompletion: (fn: typeof complete) => { complete = fn; },
     async start(session = ctx) { await emit("session_start", {}, session); },
@@ -289,11 +295,10 @@ test("the editor border follows generated and manual session names and shows res
   assert.match(topBorder(createEditor(resumedCtx.ui)), /^─+ Resumed title ──$/);
 });
 
-test("the native footer keeps the path, branch, and stats without repeating the editor title", async () => {
+test("the native footer keeps the path, branch, and stats without ever showing the title", async () => {
   initTheme(undefined);
   for (const Screen of [TuiMainScreen, TuiAltScreen]) {
     const h = harness(SessionManager.inMemory(process.cwd()));
-    await h.start();
     const data = {
       getGitBranch: () => "master",
       getAvailableProviderCount: () => 1,
@@ -309,6 +314,11 @@ test("the native footer keeps the path, branch, and stats without repeating the 
     container.addChild(native);
     const tui = new Screen(new TestTerminal());
     tui.addChild(container);
+    h.mountUI(tui);
+    const plainEditor: NonNullable<Parameters<ExtensionUIContext["setEditorComponent"]>[0]> =
+      (tui, theme, keys) => new CustomEditor(tui, theme, keys);
+    if (Screen === TuiAltScreen) h.ctx.ui.setEditorComponent(plainEditor);
+    await h.start();
     const editor = createEditor(h.ctx.ui, tui);
     const factory = h.ctx.ui.getFooterFactory();
     assert.ok(factory);
@@ -321,29 +331,34 @@ test("the native footer keeps the path, branch, and stats without repeating the 
     h.manager.appendSessionInfo("Conversation name");
     const nativeLines = native.render(180);
     assert.equal(plain(nativeLines[0]), `${path} • Conversation name`);
-    assert.match(topBorder(editor), /Conversation name/);
+    if (Screen === TuiMainScreen) {
+      assert.match(topBorder(editor), /Conversation name/);
+    } else {
+      assert.equal(h.ctx.ui.getEditorComponent(), plainEditor);
+    }
     const lines = footer.render(180);
     assert.equal(plain(lines[0]), path);
     assert.deepEqual(lines.slice(1), nativeLines.slice(1));
     assert.equal(plain(footer.render(28)[0]), narrowPath);
 
-    h.ctx.ui.setEditorComponent((tui, theme, keys) => new CustomEditor(tui, theme, keys));
+    h.ctx.ui.setEditorComponent(plainEditor);
     assert.doesNotMatch(topBorder(createEditor(h.ctx.ui, tui)), /Conversation name/);
-    assert.deepEqual(footer.render(180), nativeLines);
+    h.manager.appendSessionInfo("Renamed conversation");
+    assert.deepEqual(footer.render(180), lines);
   }
 });
 
-test("the title editor does not replace a custom footer", async () => {
+test("the extension does not replace a custom footer", async () => {
   const h = harness();
-  await h.start();
   const custom = { invalidate() {}, render: () => ["Custom footer"] };
   const container = new Container();
   container.addChild(custom);
   const tui = new TuiMainScreen(new TestTerminal());
   tui.addChild(container);
   const existing = () => custom;
+  h.mountUI(tui);
   h.ctx.ui.setFooter(existing);
-  createEditor(h.ctx.ui, tui);
+  await h.start();
   assert.equal(h.ctx.ui.getFooterFactory(), existing);
 });
 

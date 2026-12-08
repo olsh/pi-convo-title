@@ -7,6 +7,7 @@ import { failures, generateTitle, type Failure, type RejectedTitle } from "./gen
 import { entryType, inspectHistory, type AutomaticStage, type HistoryEntry } from "./history.ts";
 import { showSettings } from "./settings-ui.ts";
 import { installTitleEditor } from "./title-editor.ts";
+import { hideFooterTitle } from "./title-footer.ts";
 
 interface Job {
   controller: AbortController;
@@ -64,6 +65,7 @@ export function registerConvoTitle(pi: ExtensionAPI, store: SettingsStore): void
       file: ctx.sessionManager.getSessionFile(),
     };
     active = session;
+    hideFooterTitle(ctx);
     installTitleEditor(ctx);
     try {
       session.settings = await store.load();

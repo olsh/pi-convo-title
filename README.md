@@ -9,10 +9,10 @@ your chat model.
 In interactive Pi, the session name appears on the right side of the input box’s
 top border, alongside Pi’s native **Working** indicator. The label updates when
 the session is named or renamed and gives way to Pi’s indicators in narrow
-terminals. When the title editor is installed, Pi's built-in footer keeps the
-working directory, Git branch, and stats without repeating the session name.
-If another extension replaces the editor, the built-in footer shows the title
-again. Title generation still works.
+terminals. Pi's built-in footer keeps the working directory, Git branch,
+stats, and extension statuses, but never shows the session name. If another
+extension supplies its own editor, it stays in place and titles are still
+saved, but pi-convo-title doesn't display them in that editor.
 
 ## Install
 
