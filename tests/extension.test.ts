@@ -599,10 +599,9 @@ test("rejected title details are shown on demand without writing the reply to th
     await h.cmd("");
     const status = h.notices.at(-1) ?? "";
     assert.ok(status.endsWith("Rejection reason: " + reason + "\nReturned text: " + quoted), status);
-    assert.doesNotMatch(JSON.stringify(h.manager.getEntries()), /rejection|quotedText/);
   }
   assert.deepEqual(h.names, []);
-  assert.doesNotMatch(JSON.stringify(h.manager.getEntries()), /First line|Partial title|NOT TITLE TEXT/);
+  assert.doesNotMatch(JSON.stringify(h.manager.getEntries()), /rejection|quotedText|First line|Partial title|NOT TITLE TEXT/);
 
   await h.start();
   const statusAfterReload = await h.status();

@@ -134,7 +134,6 @@ export function registerConvoTitle(pi: ExtensionAPI, store: SettingsStore): void
     }
 
     const report = (failure: Failure, rejection?: RejectedTitle) => {
-      if (!unchanged()) return;
       record({ kind: "failure", configured: job.configured, failure });
       session.rejection = rejection;
       ctx.ui.notify("pi-convo-title (" + modelLabel(job.configured) + "): " + failures[failure], "warning");

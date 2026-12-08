@@ -46,7 +46,7 @@ export interface RejectedTitle {
 
 type Result = { title: string; actual: ModelRef } | { failure: Failure; rejection?: RejectedTitle };
 
-const unsafeTitleCharacters = /[\p{Cc}\p{Bidi_Control}\u2028\u2029]/u;
+const unsafeTitleCharacters = /[\p{Cc}\p{Bidi_Control}\u2028\u2029]/gu;
 const maxDiagnosticTextLength = 2_048;
 
 function quoteForDisplay(value: string): string {
@@ -54,7 +54,7 @@ function quoteForDisplay(value: string): string {
   if (end < value.length && (value.codePointAt(end - 1) ?? 0) > 0xffff) end--;
   // JSON escapes newlines and ASCII control characters; escape the remaining
   // terminal controls and bidi formatting characters before rendering.
-  const quoted = JSON.stringify(value.slice(0, end)).replace(new RegExp(unsafeTitleCharacters, "gu"),
+  const quoted = JSON.stringify(value.slice(0, end)).replace(unsafeTitleCharacters,
     (char) => "\\u" + char.charCodeAt(0).toString(16).padStart(4, "0"));
   return end < value.length ? quoted + " [truncated]" : quoted;
 }
@@ -108,7 +108,7 @@ export async function generateTitle(
     const length = [...title].length;
     if (length > 80) return reject(`Title is ${length} characters; maximum is 80.`);
     if (/[\r\n\u2028\u2029]/u.test(title)) return reject("Title contains a line break.");
-    if (unsafeTitleCharacters.test(title)) return reject("Title contains a control character.");
+    if (title.search(unsafeTitleCharacters) !== -1) return reject("Title contains a control character.");
     const actual = { provider: response.provider, modelId: response.responseModel ?? response.model };
     if (!isModelRef(actual)) return reject("The response model or provider ID is invalid.");
     return { title, actual };
