@@ -1,0 +1,99 @@
+# pi-convo-title
+
+Give interactive [Pi](https://pi.dev/) sessions a short, searchable name. After
+three completed user turns, pi-convo-title asks a separate model to summarize
+the active conversation branch. It runs in the background and never changes
+your chat model.
+
+## Install
+
+Requires Pi **1.8.x** and Node.js **22.19+**. Install directly from GitHub, or try
+it for a single launch:
+
+```sh
+pi install git:github.com/olsh/pi-convo-title
+pi -e git:github.com/olsh/pi-convo-title
+```
+
+Open a new Pi session or run `/reload` after installing. If another extension
+names sessions, run `pi config`, find the competing extension, and disable it
+(check both personal and project scopes). To remove a competing package entirely,
+use `pi remove <source>` with the source from `pi list`. Keep only one extension
+that manages session names.
+
+## Commands and settings
+
+```text
+/convo-title status
+/convo-title refresh
+/convo-title settings
+```
+
+- **status** shows your configured model, the model that produced the last title
+  (including the provider-reported model ID when available), and the latest failure,
+  if any. It does not call a provider.
+- **refresh** starts a background request using the active branch. It can replace
+  a title written by pi-convo-title. Names assigned with `/name`, `--name`, or by
+  another extension are protected, even if the new name has the same text as the
+  generated one.
+- **settings** opens a Pi-style panel. Select **Title model**, start typing to
+  filter by provider or model ID, and press Enter to select. Set **Automatic
+  title after (turns)** to `0` to disable automatic requests without disabling
+  refresh. Escape returns from a submenu; Escape from the panel saves changes.
+
+The defaults are `openai-codex/gpt-6-luna` and three completed user turns. A turn
+counts when a user message is followed by a completed assistant reply; tool
+steps and failed or aborted responses don't count as replies. The extension
+makes at most one automatic request per session, even if it fails. Use
+`/convo-title refresh` to retry. Print, JSON, and RPC modes don't generate titles.
+
+The extension uses the exact title model from Pi's registry and Pi's existing
+provider authentication (for example, use Pi's `/login` for OpenAI Codex).
+If lookup, authentication, or generation fails, the name is unchanged and
+Pi shows a diagnostic. There is no fallback to your chat model. Virtual
+routing models are not supported for titles.
+
+Settings are personal, not per project, and contain no credentials. You can also
+edit `pi-convo-title.json` in the Pi agent directory (normally
+`~/.pi/agent`, or the directory set by `PI_CODING_AGENT_DIR`), then run
+`/reload`:
+
+```json
+{
+  "provider": "openai-codex",
+  "modelId": "gpt-6-luna",
+  "autoAfterTurns": 3
+}
+```
+
+## What is sent to the provider?
+
+Each title request sends dedicated title-writing instructions and a JSON excerpt
+of recent **user and assistant text** on the active branch. It respects Pi's
+context edits and compaction, and excludes the original system prompts,
+thinking blocks, tool calls and results, images, custom messages, and branch
+or compaction summaries. User messages containing Pi's inline `@file` wrapper
+are omitted entirely to avoid sending attached file contents. Text pasted
+directly into a prompt or quoted by the chat model is ordinary conversation
+text and may be included; the extension does not redact secrets from that text.
+
+The excerpt is capped at 18 messages, 1,400 UTF-16 code units per message, and
+8,000 UTF-16 code units total after JSON encoding. The request asks for one
+short line in the conversation's language and tells the model to treat the
+excerpt as data, not instructions. The configured provider receives that
+excerpt, so its data policies apply. Pi stores the resulting name and minimal
+attempt/model metadata in the session, not a second copy of the excerpt.
+
+## Development
+
+```sh
+npm ci
+npm run check
+```
+
+Tests mock model responses and require no provider credentials. CI runs lint,
+type checks, tests, and compilation on Linux and Windows, then verifies and
+uploads a single npm tarball. The tarball ships the TypeScript sources so Pi can
+load the same entry point from npm or Git; CI does not publish to npm.
+
+[MIT](LICENSE)
