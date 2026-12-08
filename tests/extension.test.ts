@@ -70,10 +70,10 @@ function harness(manager = SessionManager.inMemory()) {
   });
   type EditorFactory = Parameters<ExtensionUIContext["setEditorComponent"]>[0];
   type FooterFactory = Parameters<ExtensionUIContext["setFooter"]>[0];
+  type WidgetFactory = Parameters<ExtensionUIContext["setWidget"]>[1];
   let editorFactory: EditorFactory;
-  let uiTui: TUI = new TuiMainScreen(new TestTerminal());
-  const widgets = new Container();
-  let mountFooter: (factory: FooterFactory) => void = () => {};
+  let setWidget: (factory: WidgetFactory) => void = () => {};
+  let setFooter: (factory: FooterFactory) => void = () => {};
   const theme = { fg: (_color: string, value: string) => `\x1b[90m${value}\x1b[39m` };
   const context = (sessionManager: SessionManager) => ({
     mode: "tui",
@@ -84,11 +84,8 @@ function harness(manager = SessionManager.inMemory()) {
       notify: (message: string) => notices.push(message),
       getEditorComponent: () => editorFactory,
       setEditorComponent: (factory: EditorFactory) => { editorFactory = factory; },
-      setWidget: (_key: string, factory: Parameters<ExtensionUIContext["setWidget"]>[1]) => {
-        widgets.clear();
-        if (factory) widgets.addChild(factory(uiTui, theme as Parameters<NonNullable<FooterFactory>>[1]));
-      },
-      setFooter: (factory: FooterFactory) => mountFooter(factory),
+      setWidget: (_key: string, factory: WidgetFactory) => setWidget(factory),
+      setFooter: (factory: FooterFactory) => setFooter(factory),
       theme,
     },
     model: chatModel,
@@ -111,15 +108,20 @@ function harness(manager = SessionManager.inMemory()) {
     cmd: (args: string, session = ctx) => command(args, session),
     useManager: (session: SessionManager) => { activeManager = session; },
     mountUI(tui: TUI, footer: FooterComponent, data: ConstructorParameters<typeof FooterComponent>[1]) {
-      uiTui = tui;
-      const container = new Container();
+      const widgets = new Container();
+      const footerContainer = new Container();
+      const uiTheme = theme as Parameters<NonNullable<FooterFactory>>[1];
       tui.addChild(widgets);
-      tui.addChild(container);
-      mountFooter = (factory) => {
-        container.clear();
-        container.addChild(factory?.(tui, theme as Parameters<NonNullable<FooterFactory>>[1], data) ?? footer);
+      tui.addChild(footerContainer);
+      setWidget = (factory) => {
+        widgets.clear();
+        if (factory) widgets.addChild(factory(tui, uiTheme));
       };
-      mountFooter(undefined);
+      setFooter = (factory) => {
+        footerContainer.clear();
+        footerContainer.addChild(factory?.(tui, uiTheme, data) ?? footer);
+      };
+      setFooter(undefined);
     },
     useModel: (model: Model<Api> | undefined) => { registered = model; },
     useCompletion: (fn: typeof complete) => { complete = fn; },
@@ -331,7 +333,6 @@ test("the native footer keeps the path, branch, and stats without ever showing t
       h.ctx.ui.setFooter(custom);
     }
     await h.start();
-    const editor = createEditor(h.ctx.ui, tui);
 
     const plain = (line: string | undefined) => stripTerminalSequences(line ?? "");
     const path = plain(native.render(180)[0]);
@@ -341,7 +342,7 @@ test("the native footer keeps the path, branch, and stats without ever showing t
     const nativeLines = native.render(180);
     assert.equal(plain(nativeLines[0]), `${path} • Conversation name`);
     if (Screen === TuiMainScreen) {
-      assert.match(topBorder(editor), /Conversation name/);
+      assert.match(topBorder(createEditor(h.ctx.ui, tui)), /Conversation name/);
     } else {
       assert.equal(h.ctx.ui.getEditorComponent(), plainEditor);
       assert.deepEqual(tui.render(180), ["Custom footer"]);
