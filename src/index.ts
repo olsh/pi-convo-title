@@ -11,7 +11,6 @@ import { installTitleEditor } from "./title-editor.ts";
 interface Job {
   controller: AbortController;
   configured: ModelRef;
-  recheckAutomatic?: boolean;
 }
 
 interface Session {
@@ -20,6 +19,7 @@ interface Session {
   settings?: Settings;
   settingsError?: boolean;
   pending?: Job;
+  recheckAutomatic?: boolean;
 }
 
 const configPath = () => join(getAgentDir(), "pi-convo-title.json");
@@ -48,6 +48,7 @@ export function registerConvoTitle(pi: ExtensionAPI, store: SettingsStore): void
   function stopPending(session: Session) {
     const job = session.pending;
     session.pending = undefined;
+    session.recheckAutomatic = false;
     job?.controller.abort();
   }
 
@@ -76,13 +77,16 @@ export function registerConvoTitle(pi: ExtensionAPI, store: SettingsStore): void
   });
 
   pi.on("session_tree", (_event, ctx) => {
-    if (active && current(ctx, active) && active.pending) {
-      stopPending(active);
+    if (!active || !current(ctx, active)) return;
+    const hadPending = active.pending || active.recheckAutomatic;
+    stopPending(active);
+    if (hadPending) {
       ctx.ui.notify("pi-convo-title: Discarded the title request because the active branch changed.", "info");
     }
   });
 
   function start(ctx: ExtensionContext, session: Session, manual: boolean) {
+    if (!manual) session.recheckAutomatic = false;
     const tell = (message: string) => {
       if (manual) ctx.ui.notify("pi-convo-title: " + message, "info");
     };
@@ -105,7 +109,7 @@ export function registerConvoTitle(pi: ExtensionAPI, store: SettingsStore): void
       stage = next.stage;
     }
     if (session.pending) {
-      if (stage) session.pending.recheckAutomatic = true;
+      if (stage) session.recheckAutomatic = true;
       tell("A title request is already in progress.");
       return;
     }
@@ -180,14 +184,16 @@ export function registerConvoTitle(pi: ExtensionAPI, store: SettingsStore): void
         if (session.pending === job) {
           session.pending = undefined;
           // A reply can reach the refinement threshold while the first title is in flight.
-          if (job.recheckAutomatic && current(ctx, session) && ctx.isIdle()) start(ctx, session, false);
+          if (session.recheckAutomatic && current(ctx, session) && ctx.isIdle()) start(ctx, session, false);
         }
       }
     })();
   }
 
   pi.on("agent_settled", (event, ctx) => {
-    if (interactive(ctx) && !event.aborted && active && current(ctx, active)) start(ctx, active, false);
+    if (!interactive(ctx) || !active || !current(ctx, active)) return;
+    // An aborted run can release an already-due pass, but cannot schedule a new one.
+    if (!event.aborted || (active.recheckAutomatic && !active.pending && ctx.isIdle())) start(ctx, active, false);
   });
 
   pi.registerCommand("convo-title", {

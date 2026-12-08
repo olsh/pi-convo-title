@@ -180,26 +180,38 @@ test("auto-titles after turn one and refines after turn three, from the active b
   assert.match(status, /Automatic: no further requests scheduled/);
 });
 
-test("refinement is deferred, not lost, when the threshold is reached during the initial request", async () => {
-  const h = harness();
-  await h.start();
-  const pending = Promise.withResolvers<AssistantMessage>();
-  h.useCompletion(() => pending.promise);
-  turn(h.manager, "First turn");
-  await h.settle();
-  turn(h.manager, "Second turn");
-  await h.settle();
-  turn(h.manager, "Third turn");
-  await h.settle();
-  assert.equal(h.requests.length, 1, "requests do not overlap");
+for (const abortNextTurn of [false, true]) {
+  test(`deferred refinement runs ${abortNextTurn ? "after a later turn is aborted" : "when already idle"}`, async () => {
+    const h = harness();
+    await h.start();
+    const pending = Promise.withResolvers<AssistantMessage>();
+    h.useCompletion(() => pending.promise);
+    for (const s of ["First turn", "Second turn", "Third turn"]) {
+      turn(h.manager, s);
+      await h.settle();
+    }
+    assert.equal(h.requests.length, 1, "requests do not overlap");
 
-  h.useCompletion(async () => reply("Refined title"));
-  pending.resolve(reply("Initial title"));
-  await tick();
-  await tick();
-  assert.deepEqual(h.names, ["Initial title", "Refined title"]);
-  assert.match(JSON.stringify(h.requests[1]?.context.messages), /Third turn/);
-});
+    if (abortNextTurn) {
+      h.ctx.isIdle = () => false;
+      user(h.manager, "Fourth turn");
+    }
+    h.useCompletion(async () => reply("Refined title"));
+    pending.resolve(reply("Initial title"));
+    await tick();
+    await tick();
+    if (abortNextTurn) {
+      assert.deepEqual(h.names, ["Initial title"]);
+      assert.equal(h.requests.length, 1, "refinement waits until the chat is idle");
+      h.manager.appendMessage(reply("Cancelled", { stopReason: "aborted" }));
+      h.ctx.isIdle = () => true;
+      assert.equal(completedUserTurns(h.manager.getBranch()), 3);
+      await h.settle(true);
+    }
+    assert.deepEqual(h.names, ["Initial title", "Refined title"]);
+    assert.match(JSON.stringify(h.requests[1]?.context.messages), /Third turn/);
+  });
+}
 
 test("the configured turn controls refinement, with 1 generating only an initial title", async () => {
   for (const autoAfterTurns of [1, 4]) {
