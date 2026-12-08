@@ -39,7 +39,21 @@ function classifyError(error: unknown): Failure {
   return "provider";
 }
 
-type Result = { title: string; actual: ModelRef } | { failure: Failure };
+export interface RejectedTitle {
+  reason: string;
+  quotedText: string;
+}
+
+type Result = { title: string; actual: ModelRef } | { failure: Failure; rejection?: RejectedTitle };
+
+const unsafeTitleCharacters = /[\p{Cc}\p{Bidi_Control}\u2028\u2029]/u;
+
+function quoteForDisplay(value: string): string {
+  // JSON escapes newlines and ASCII control characters; escape the remaining
+  // terminal controls and bidi formatting characters before rendering.
+  return JSON.stringify(value).replace(new RegExp(unsafeTitleCharacters, "gu"),
+    (char) => "\\u" + char.charCodeAt(0).toString(16).padStart(4, "0"));
+}
 
 export async function generateTitle(
   registry: Pick<ModelRegistry, "find" | "streamSimple">,
@@ -76,12 +90,23 @@ export async function generateTitle(
     if (response.stopReason === "error" || response.stopReason === "aborted") {
       return { failure: classifyError(response.errorMessage) };
     }
-    const title = response.content.flatMap((part) => part.type === "text" ? [part.text] : []).join("").trim();
-    const actual = { provider: response.provider, modelId: response.responseModel ?? response.model };
-    if (response.stopReason !== "stop" || !title || [...title].length > 80
-      || /[\p{Cc}\p{Bidi_Control}\u2028\u2029]/u.test(title) || !isModelRef(actual)) {
-      return { failure: "response" };
+    const output = response.content.flatMap((part) => part.type === "text" ? [part.text] : []).join("");
+    const reject = (reason: string): Result => ({
+      failure: "response", rejection: { reason, quotedText: quoteForDisplay(output) },
+    });
+    if (response.stopReason !== "stop") {
+      const providerReason = response.rawStopReason ? " (provider: " + quoteForDisplay(response.rawStopReason) + ")" : "";
+      return reject("Unexpected stop reason: " + quoteForDisplay(response.stopReason) + providerReason + ".");
     }
+
+    const title = output.trim();
+    if (!title) return reject("No non-whitespace text was returned.");
+    const length = [...title].length;
+    if (length > 80) return reject(`Title is ${length} characters; maximum is 80.`);
+    if (/[\r\n\u2028\u2029]/u.test(title)) return reject("Title contains a line break.");
+    if (unsafeTitleCharacters.test(title)) return reject("Title contains a control character.");
+    const actual = { provider: response.provider, modelId: response.responseModel ?? response.model };
+    if (!isModelRef(actual)) return reject("The response model or provider ID is invalid.");
     return { title, actual };
   } catch (error) {
     return { failure: timeout.aborted ? "timeout" : classifyError(error) };

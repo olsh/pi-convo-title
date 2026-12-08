@@ -3,7 +3,7 @@ import { setImmediate as nextTick } from "node:timers/promises";
 import { getAgentDir, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { defaults, fileSettings, modelLabel, type ModelRef, type Settings, type SettingsStore } from "./config.ts";
 import { completedUserTurns, conversationExcerpt } from "./excerpt.ts";
-import { failures, generateTitle, type Failure } from "./generate.ts";
+import { failures, generateTitle, type Failure, type RejectedTitle } from "./generate.ts";
 import { entryType, inspectHistory, type AutomaticStage, type HistoryEntry } from "./history.ts";
 import { showSettings } from "./settings-ui.ts";
 import { installTitleEditor } from "./title-editor.ts";
@@ -18,6 +18,7 @@ interface Session {
   file: string | undefined;
   settings?: Settings;
   settingsError?: boolean;
+  rejection?: RejectedTitle;
   pending?: Job;
   recheckAutomatic?: boolean;
 }
@@ -132,9 +133,10 @@ export function registerConvoTitle(pi: ExtensionAPI, store: SettingsStore): void
       return !anchor || manager.getBranch().some((entry) => entry.id === anchor);
     }
 
-    const report = (failure: Failure) => {
+    const report = (failure: Failure, rejection?: RejectedTitle) => {
       if (!unchanged()) return;
       record({ kind: "failure", configured: job.configured, failure });
+      session.rejection = rejection;
       ctx.ui.notify("pi-convo-title (" + modelLabel(job.configured) + "): " + failures[failure], "warning");
     };
 
@@ -154,7 +156,7 @@ export function registerConvoTitle(pi: ExtensionAPI, store: SettingsStore): void
         const result = await generateTitle(ctx.modelRegistry, job.configured, excerpt, job.controller.signal);
         if (!unchanged()) return;
         if ("failure" in result) {
-          report(result.failure);
+          report(result.failure, result.rejection);
           return;
         }
 
@@ -167,6 +169,7 @@ export function registerConvoTitle(pi: ExtensionAPI, store: SettingsStore): void
         const latest = inspectHistory(entries, session.id).nameEntry;
         if (written && latest?.id === written.id && latest.name === result.title) {
           record({ kind: "title", nameId: latest.id, actual: result.actual });
+          session.rejection = undefined;
           ctx.ui.notify("pi-convo-title: " + result.title, "info");
         }
       } catch {
@@ -215,6 +218,7 @@ export function registerConvoTitle(pi: ExtensionAPI, store: SettingsStore): void
               + ` (${turns}/${next.after} completed user turns)`
             : "no further requests scheduled";
           const failed = history.lastFailure;
+          const rejection = failed?.failure === "response" ? session.rejection : undefined;
           ctx.ui.notify([
             "pi-convo-title",
             "Configured model: " + (settings ? modelLabel(settings) : "unavailable (settings could not be read)"),
@@ -223,6 +227,7 @@ export function registerConvoTitle(pi: ExtensionAPI, store: SettingsStore): void
             "Automatic: " + automatic,
             "Request: " + (session.pending ? "in progress (" + modelLabel(session.pending.configured) + ")" : "idle"),
             "Last failure: " + (failed ? modelLabel(failed.configured) + " — " + failures[failed.failure] : "none"),
+            ...(rejection ? ["Rejection reason: " + rejection.reason, "Returned text: " + rejection.quotedText] : []),
           ].join("\n"), "info");
           break;
         }
