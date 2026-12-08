@@ -84,15 +84,13 @@ function quoteForDisplay(value: string): string {
 }
 
 function shortenTitle(title: string): string | undefined {
-  if ([...title].length <= maxSavedTitleLength) return title;
+  const codePoints = [...title];
+  if (codePoints.length <= maxSavedTitleLength) return title;
 
-  // Reserve one code point for the ellipsis without splitting a grapheme.
-  let remaining = maxSavedTitleLength - 1;
-  for (const { index, segment } of titleGraphemes.segment(title)) {
-    remaining -= [...segment].length;
-    if (remaining < 0) return index === 0 ? undefined : title.slice(0, index).trimEnd() + "…";
-  }
-  return title;
+  // Reserve a code point for the ellipsis, then cut before the first grapheme that doesn't fit.
+  const budgetEnd = codePoints.slice(0, maxSavedTitleLength - 1).join("").length;
+  const cut = titleGraphemes.segment(title).containing(budgetEnd)?.index;
+  return cut ? title.slice(0, cut).trimEnd() + "…" : undefined;
 }
 
 export async function generateTitle(
